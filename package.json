@@ -1,0 +1,39 @@
+{
+  "name": "arabic-whatsapp-crm-ai-agent",
+  "version": "1.0.0",
+  "description": "Production Arabic/English WhatsApp & CRM AI Agent (Node.js/TypeScript + n8n Workflow + Docker + Human-in-the-Loop)",
+  "type": "module",
+  "main": "dist/server.js",
+  "homepage": "https://tantajobs.com/services",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/madonamero8-ship-it/arabic-whatsapp-crm-ai-agent.git"
+  },
+  "author": "Eng. Ibrahim Elghazaly — AI Solutions Lead @ ELARABY Group | Founder @ Learn AI Academy <https://tantajobs.com>",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/server.js",
+    "dev": "tsc && node dist/server.js",
+    "pretest": "npm run build",
+    "test": "node --test tests/agent.test.mjs"
+  },
+  "keywords": [
+    "ai-agents",
+    "whatsapp-bot",
+    "n8n",
+    "arabic-ai",
+    "crm-automation",
+    "typescript",
+    "docker",
+    "learn-ai-academy"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3"
+  }
+}

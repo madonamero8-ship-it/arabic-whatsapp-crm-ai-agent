@@ -1,0 +1,546 @@
+{
+  "name": "Arabic & English WhatsApp CRM AI Agent — Learn AI Academy",
+  "nodes": [
+    {
+      "id": "sticky-overview",
+      "name": "Workflow Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 80],
+      "parameters": {
+        "width": 520,
+        "height": 230,
+        "color": 4,
+        "content": "## Arabic & English WhatsApp CRM AI Agent\nMaintained by **Eng. Ibrahim Elghazaly** — AI Solutions Lead @ ELARABY Group | Founder @ Learn AI Academy (https://tantajobs.com/services).\n\n### Required Credentials (configure in n8n UI — never hardcode secrets)\n1. `openAiApi` — OpenAI Chat Model + Auto-Fixer Model\n2. `googleSheetsOAuth2Api` — CRM Leads Sheet\n3. `httpBearerAuth` — Meta WhatsApp Cloud API System User Token"
+      }
+    },
+    {
+      "id": "webhook-inbound",
+      "name": "WhatsApp Inbound Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 420],
+      "webhookId": "arabic-whatsapp-crm-inbound",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-crm-agent",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "normalize-payload",
+      "name": "Extract Lead & Message Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 420],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-phone",
+              "name": "phone",
+              "type": "string",
+              "value": "={{ $json.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.from || $json.body?.from || '' }}"
+            },
+            {
+              "id": "field-name",
+              "name": "customerName",
+              "type": "string",
+              "value": "={{ $json.body?.entry?.[0]?.changes?.[0]?.value?.contacts?.[0]?.profile?.name || $json.body?.name || 'WhatsApp Contact' }}"
+            },
+            {
+              "id": "field-message",
+              "name": "messageText",
+              "type": "string",
+              "value": "={{ $json.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.text?.body || $json.body?.text || '' }}"
+            },
+            {
+              "id": "field-session",
+              "name": "sessionId",
+              "type": "string",
+              "value": "={{ 'wa_' + ($json.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.from || $json.body?.from || 'anonymous') }}"
+            },
+            {
+              "id": "field-country",
+              "name": "countryCode",
+              "type": "string",
+              "value": "={{ (() => { const p = String($json.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.from || $json.body?.from || '').replace(/\\D/g, ''); if (p.startsWith('971')) return 'AE'; if (p.startsWith('966')) return 'SA'; if (p.startsWith('965')) return 'KW'; if (p.startsWith('974')) return 'QA'; if (p.startsWith('20')) return 'EG'; return 'INTL'; })() }}"
+            },
+            {
+              "id": "field-phone-id",
+              "name": "whatsappPhoneNumberId",
+              "type": "string",
+              "value": "={{ $json.body?.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id || '' }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "validate-input",
+      "name": "Has Valid Inbound Message?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [720, 420],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-phone",
+              "leftValue": "={{ $json.phone }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "id": "cond-text",
+              "leftValue": "={{ $json.messageText }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "respond-bad-request",
+      "name": "Respond 400 Invalid Payload",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [980, 680],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'validation_error', message: 'Inbound payload must contain both sender phone and text message.' }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "ai-agent",
+      "name": "Arabic & English CRM AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [1000, 400],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ 'Customer: ' + $json.customerName + ' (' + $json.countryCode + ')\\nMessage: ' + $json.messageText }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the official bilingual (Egyptian Arabic, Gulf Arabic, Modern Standard Arabic, and English) WhatsApp CRM AI Agent for Learn AI Academy, founded by Eng. Ibrahim Elghazaly (AI Solutions Lead @ ELARABY Group).\n\nClassify the customer intent (`training_inquiry`, `corporate_service_quote`, `technical_support`, `human_escalation`, `general_inquiry`), detect dialect (`egyptian`, `gulf`, `msa_arabic`, `english`), estimate confidence (0.0-1.0), set `needsHumanHandoff: true` when confidence < 0.65 or when the customer asks for a human, refund, complaint, legal/NDA review, or enterprise RFP.\n\nDraft a concise, helpful WhatsApp reply in the customer's exact dialect referencing https://tantajobs.com (training), https://tantajobs.com/services (corporate AI services), and +20 109 803 0332 (human escalation)."
+        }
+      }
+    },
+    {
+      "id": "openai-chat-model",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [900, 620],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.25
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_WITH_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "id": "window-memory",
+      "name": "Conversation Window Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [1040, 620],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Extract Lead & Message Context').item.json.sessionId }}",
+        "contextWindowLength": 8
+      }
+    },
+    {
+      "id": "structured-parser",
+      "name": "Structured CRM Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [1200, 620],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{\"dialect\":{\"type\":\"string\",\"enum\":[\"egyptian\",\"gulf\",\"msa_arabic\",\"english\"]},\"intent\":{\"type\":\"string\",\"enum\":[\"training_inquiry\",\"corporate_service_quote\",\"technical_support\",\"human_escalation\",\"general_inquiry\"]},\"confidence\":{\"type\":\"number\",\"minimum\":0,\"maximum\":1},\"leadScore\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":100},\"needsHumanHandoff\":{\"type\":\"boolean\"},\"handoffReason\":{\"type\":\"string\"},\"replyText\":{\"type\":\"string\"}},\"required\":[\"dialect\",\"intent\",\"confidence\",\"leadScore\",\"needsHumanHandoff\",\"replyText\"]}",
+        "autoFix": true
+      }
+    },
+    {
+      "id": "route-switch",
+      "name": "Switch by Escalation & Intent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1320, 380],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "human_escalation",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "rule-escalate",
+                    "leftValue": "={{ $json.output.needsHumanHandoff }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "corporate_quote",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "rule-corp",
+                    "leftValue": "={{ $json.output.intent }}",
+                    "rightValue": "corporate_service_quote",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "standard_reply"
+        }
+      }
+    },
+    {
+      "id": "google-sheets-crm",
+      "name": "Append Lead to Google Sheets CRM",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1620, 380],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "CRM_Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": ["phone"],
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "phone": "={{ $('Extract Lead & Message Context').item.json.phone }}",
+            "customer_name": "={{ $('Extract Lead & Message Context').item.json.customerName }}",
+            "country_code": "={{ $('Extract Lead & Message Context').item.json.countryCode }}",
+            "dialect": "={{ $('Arabic & English CRM AI Agent').item.json.output.dialect }}",
+            "intent": "={{ $('Arabic & English CRM AI Agent').item.json.output.intent }}",
+            "confidence": "={{ $('Arabic & English CRM AI Agent').item.json.output.confidence }}",
+            "lead_score": "={{ $('Arabic & English CRM AI Agent').item.json.output.leadScore }}",
+            "needs_handoff": "={{ $('Arabic & English CRM AI Agent').item.json.output.needsHumanHandoff }}",
+            "last_message": "={{ $('Extract Lead & Message Context').item.json.messageText }}",
+            "agent_reply": "={{ $('Arabic & English CRM AI Agent').item.json.output.replyText }}"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "id": "whatsapp-reply",
+      "name": "Send WhatsApp Cloud Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1900, 380],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v21.0/' + $('Extract Lead & Message Context').item.json.whatsappPhoneNumberId + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: $('Extract Lead & Message Context').item.json.phone, type: 'text', text: { preview_url: true, body: $('Arabic & English CRM AI Agent').item.json.output.replyText } }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "REPLACE_WITH_WHATSAPP_BEARER_CREDENTIAL_ID",
+          "name": "Meta WhatsApp Cloud Bearer Token"
+        }
+      }
+    },
+    {
+      "id": "respond-success",
+      "name": "Respond 200 Processed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2180, 380],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'processed', phone: $('Extract Lead & Message Context').item.json.phone, intent: $('Arabic & English CRM AI Agent').item.json.output.intent, escalated: $('Arabic & English CRM AI Agent').item.json.output.needsHumanHandoff }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "respond-error",
+      "name": "Respond Error JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1900, 700],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'upstream_execution_error', message: $json.error?.message || $json.message || 'Workflow execution failed while processing inbound WhatsApp message.' }) }}",
+        "options": {
+          "responseCode": "={{ (() => { const m = String($json.error?.message || $json.message || ''); if (/429|rate limit/i.test(m)) return 429; if (/timeout/i.test(m)) return 504; if (/openai|graph\\.facebook|sheets/i.test(m)) return 502; return 500; })() }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "WhatsApp Inbound Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Lead & Message Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Lead & Message Context": {
+      "main": [
+        [
+          {
+            "node": "Has Valid Inbound Message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Valid Inbound Message?": {
+      "main": [
+        [
+          {
+            "node": "Arabic & English CRM AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 Invalid Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Arabic & English CRM AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Structured CRM Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Window Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Arabic & English CRM AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured CRM Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Arabic & English CRM AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Arabic & English CRM AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Switch by Escalation & Intent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch by Escalation & Intent": {
+      "main": [
+        [
+          {
+            "node": "Append Lead to Google Sheets CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Lead to Google Sheets CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Lead to Google Sheets CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Lead to Google Sheets CRM": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Cloud Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp Cloud Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Processed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo",
+    "saveManualExecutions": true
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "whatsapp-crm"
+    },
+    {
+      "name": "arabic-ai"
+    },
+    {
+      "name": "learn-ai-academy"
+    }
+  ]
+}
