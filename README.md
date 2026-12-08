@@ -129,6 +129,7 @@ arabic-whatsapp-crm-ai-agent/
 │   └── whatsapp-crm-agent.workflow.json
 ├── tests/
 │   └── agent.test.mjs             # Automated Node.js test suite (node --test)
+├── SKILL.md                       # Standard AI Agent Skill spec (Claude Code / Cursor / Codex / Agensi.io)
 ├── Dockerfile
 ├── docker-compose.yml
 └── .env.example
@@ -136,12 +137,28 @@ arabic-whatsapp-crm-ai-agent/
 
 ---
 
+## 🤖 Use as an AI Agent Skill (`SKILL.md`)
+
+This repository ships with a standard [`SKILL.md`](SKILL.md) definition compatible with **Claude Code**, **Cursor**, **OpenAI Codex**, **Antigravity**, and **Agensi.io**.
+
+```bash
+# Install into your local skills directory
+git clone https://github.com/madonamero8-ship-it/arabic-whatsapp-crm-ai-agent.git \
+  ~/.claude/skills/arabic-whatsapp-crm-ai-agent
+```
+
+Agents reading [`SKILL.md`](SKILL.md) can test Arabic/English dialect routing via `POST /webhook`, filter and export MENA CRM leads via `GET /leads?format=csv`, enforce Meta HMAC + HITL escalation guardrails, and wire up the importable n8n workflow safely.
+
+---
+
 ## 👨‍🏫 Author & Maintainer / المطور والجهة الداعمة
 
-**Eng. Ibrahim Elghazaly (م. إبراهيم الغزالي)**  
+**Ibrahim Elghazaly (م. إبراهيم الغزالي)**  
 **AI Solutions Lead @ ELARABY Group | Founder @ Learn AI Academy**
 
 - 🌐 **Official Website:** [https://tantajobs.com](https://tantajobs.com)
+- 🧩 **Projects Portfolio:** [https://tantajobs.com/projects](https://tantajobs.com/projects)
+- 📺 **YouTube (Learn AI Academy Arabic):** [https://www.youtube.com/@LearnAIAcademyAr](https://www.youtube.com/@LearnAIAcademyAr)
 - 🏢 **Corporate AI & Automation Services:** [https://tantajobs.com/services](https://tantajobs.com/services)
 - 💬 **International WhatsApp (Training & Enterprise Consulting):** [+20 109 803 0332](https://wa.me/201098030332)
 - 💼 **LinkedIn (Personal):** [https://www.linkedin.com/in/ibrahim-elghazaly-ai/](https://www.linkedin.com/in/ibrahim-elghazaly-ai/)
